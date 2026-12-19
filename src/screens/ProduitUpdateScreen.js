@@ -436,7 +436,12 @@ function VarianteSheet({ visible, initial, defaultPrice, defaultPromoPrice, onSa
       </KeyboardAvoidingView>
 
       <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
-        <TouchableOpacity style={[styles.submitBtn, { backgroundColor: colors.primary }]} onPress={handleSave} activeOpacity={0.85}>
+        <TouchableOpacity
+          style={[styles.submitBtn, { backgroundColor: colors.primary }, (!colorName.trim() || sizes.length === 0) && { opacity: 0.5 }]}
+          onPress={handleSave}
+          disabled={!colorName.trim() || sizes.length === 0}
+          activeOpacity={0.85}
+        >
           <Text style={styles.submitBtnText}>{initial ? 'Mettre à jour' : 'Ajouter la variante'}</Text>
         </TouchableOpacity>
       </View>
@@ -861,7 +866,7 @@ export default function ProduitUpdateScreen({ route, navigation }) {
   };
 
   // ── Validation ──────────────────────────────────────────────────────────────
-  const validate = () => {
+  const computeErrors = () => {
     const e = {};
 
     // Champs obligatoires — mêmes vérifications que le web (AdminStoreProductUpdate)
@@ -888,7 +893,15 @@ export default function ProduitUpdateScreen({ route, navigation }) {
 
     // prixF optionnel — pas de validation bloquante
     // Poids : pas bloquant — fallback 0.5 comme sur le web (form.weight || 0.5)
+    return e;
+  };
 
+  // Bouton Enregistrer désactivé tant qu'un champ obligatoire manque
+  const formErrors = computeErrors();
+  const canSubmit = Object.keys(formErrors).length === 0;
+
+  const validate = () => {
+    const e = computeErrors();
     setErrors(e);
 
     if (Object.keys(e).length > 0) {
@@ -1045,7 +1058,7 @@ export default function ProduitUpdateScreen({ route, navigation }) {
         <Text style={[styles.headerTitle, { color: colors.text }]}>
           {isEdit ? 'Modifier le produit' : 'Nouveau produit'}
         </Text>
-        <TouchableOpacity style={[styles.headerSaveBtn, saving && { opacity: 0.5 }]} onPress={handleSubmit} disabled={saving} activeOpacity={0.85}>
+        <TouchableOpacity style={[styles.headerSaveBtn, (saving || !canSubmit) && { opacity: 0.5 }]} onPress={handleSubmit} disabled={saving || !canSubmit} activeOpacity={0.85}>
           {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.headerSaveBtnText}>Enregistrer</Text>}
         </TouchableOpacity>
       </View>
@@ -1292,6 +1305,11 @@ export default function ProduitUpdateScreen({ route, navigation }) {
           </Field>
 
           {/* ── Bouton final ──────────────────────────────────────────── */}
+          {!canSubmit && (
+            <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'center', marginBottom: 8 }}>
+              Pour enregistrer : {Object.values(formErrors)[0]}
+            </Text>
+          )}
           <View style={styles.bottomActions}>
             <TouchableOpacity
               style={[styles.cancelBtn, { borderColor: colors.border }]}
@@ -1301,9 +1319,9 @@ export default function ProduitUpdateScreen({ route, navigation }) {
               <Text style={[styles.cancelBtnText, { color: 'red' }]}>Annuler</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.submitBtn, { backgroundColor: colors.primary, flex: 2 }, saving && { opacity: 0.6 }]}
+              style={[styles.submitBtn, { backgroundColor: colors.primary, flex: 2 }, (saving || !canSubmit) && { opacity: 0.5 }]}
               onPress={handleSubmit}
-              disabled={saving}
+              disabled={saving || !canSubmit}
               activeOpacity={0.85}
             >
               {saving
