@@ -1086,15 +1086,17 @@ export default function RegisterScreen({ navigation }) {
     setLoading(true);
     try {
       const fd = new FormData();
-      const skip = new Set(['ownerIdentity', 'logo', 'categoryCustom', 'pays', 'confirmPassword', 'otpMethod']);
+      // FormData de React Native : pas de .set() → les champs recalculés sont exclus puis ajoutés une fois
+      const skip = new Set(['ownerIdentity', 'logo', 'categoryCustom', 'pays', 'confirmPassword', 'otpMethod', 'region', 'city', 'category']);
       Object.entries(form).forEach(([k, v]) => {
         if (skip.has(k) || v === null || v === undefined || v === '') return;
         fd.append(k, String(v));
       });
-      // Pays → city (attendu par le backend)
-      fd.append('city', form.pays);
-      // Catégorie custom
-      if (form.category === 'autre' && form.categoryCustom?.trim()) fd.set('category', form.categoryCustom.trim());
+      // Convention commune (web, admin, produits) : region = pays, city = région/ville
+      fd.append('region', form.pays);
+      fd.append('city', form.region);
+      // Catégorie (personnalisée si « Autre »)
+      fd.append('category', form.category === 'autre' && form.categoryCustom?.trim() ? form.categoryCustom.trim() : form.category);
       fd.append('planType', 'Starter');
       if (form.ownerIdentity) fd.append('ownerIdentity', form.ownerIdentity);
       if (form.logo) fd.append('logo', form.logo);

@@ -552,8 +552,13 @@ export default function SellerSettingsScreen() {
     setStoreType(data.storeType || '');
     setBusinessProfile(data.businessProfile || 'hybride');
     setOpeningHours(data.openingHours || '');
-    setRegion(data.region || '');
-    setCity(data.city || '');
+    // Convention commune (web, admin, produits) : region = pays, city = région/ville.
+    // Dans cet écran, l'état `city` contient le pays et `region` la région.
+    // Anciennes fiches créées par l'app (inversées) : on les reconnaît au nom de pays dans `city`.
+    const isPays = (v) => PAYS_DATA.some((p) => p.name === v);
+    const legacy = isPays(data.city) && !isPays(data.region);
+    setCity((legacy ? data.city : data.region) || '');
+    setRegion((legacy ? data.region : data.city) || '');
     setAddress(data.address || '');
     setShippingOriginZoneId(data.shippingOriginZoneId ? String(data.shippingOriginZoneId) : '');
     setPostalCode(data.postalCode || '');
@@ -652,7 +657,8 @@ export default function SellerSettingsScreen() {
         name, userName2, email, emailp,
         phone:         pd ? `${phoneCountry.dial}${pd}` : '',
         storeName, storeDescription, category, storeType, businessProfile, openingHours,
-        region, city, address, postalCode, shippingOriginZoneId,
+        region: city, city: region, // pays → region, région → city (convention commune)
+        address, postalCode, shippingOriginZoneId,
         businessPhone: bd ? `${bizCountry.dial}${bd}` : '',
         whatsapp:      wd ? `${waCountry.dial}${wd}` : '',
         facebook, instagram, website,
@@ -943,7 +949,7 @@ export default function SellerSettingsScreen() {
                 }}
               />
               <View style={s.row2}>
-                {/* Pays — stocké dans `city` côté backend (RegisterScreen: fd.append('city', form.pays)) */}
+                {/* Pays — stocké dans `region` côté backend (état local `city`) */}
                 <View style={[s.fieldWrap, { flex: 1 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 }}>
                     <Ionicons name="earth-outline" size={13} color={colors.textMuted} />
@@ -973,7 +979,7 @@ export default function SellerSettingsScreen() {
                   )}
                 </View>
 
-                {/* Région / Ville — stocké dans `region` côté backend */}
+                {/* Région / Ville — stocké dans `city` côté backend (état local `region`) */}
                 <View style={[s.fieldWrap, { flex: 1 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 }}>
                     <Ionicons name="map-outline" size={13} color={colors.textMuted} />
