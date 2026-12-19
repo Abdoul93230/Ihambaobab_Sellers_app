@@ -7,6 +7,9 @@ import {
 import CachedImage from '../components/CachedImage';
 import * as ImagePicker from 'expo-image-picker';
 import { checkImageSize } from '../utils/imageUtils';
+import {
+  saveCameraDraft, clearCameraDraft, readCameraDraft, rehydrateImage, getPendingPickerAsset,
+} from '../services/cameraDraftService';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
@@ -632,33 +635,87 @@ export default function ProduitUpdateScreen({ route, navigation }) {
   };
 
   // ── Sélecteur image — stocke base64 pour persistance offline ─────────────────
-  const pickImage = useCallback(async (slot) => {
+  // Instantané du formulaire, sauvegardé avant d'ouvrir l'appareil photo / la galerie
+  const snapshotRef = useRef(null);
+  snapshotRef.current = {
+    produit: initialProduit || null,
+    name, prix, prixPromo, quantite, marque, description, prixF, showPrixF,
+    weight, sizeClass, typeId, typeName, origine: origineRef.current,
+    img1, img2, img3, imagesToDelete, variantes, deletedVariantIds,
+  };
+
+  const applyPickedAsset = (slot, a) => {
+    if (!a || !checkImageSize(a)) return;
     const setters = { 1: setImg1, 2: setImg2, 3: setImg3 };
+    const ext = a.uri.split('.').pop()?.toLowerCase() || 'jpg';
+    setters[slot]({ uri: a.uri, base64: a.base64, ext, isNew: true });
+  };
+
+  const pickImage = useCallback(async (slot) => {
     // La caméra en build prod capture la résolution native complète → quality basse obligatoire
     const galleryOpts = { allowsEditing: false, quality: 0.85, base64: true };
     const cameraOpts  = { quality: 0.3, base64: true };
+    const launch = async (fn, opts) => {
+      // Si Android ferme l'app pendant la prise de vue, on reprendra d'ici au redémarrage
+      await saveCameraDraft({ ...snapshotRef.current, slot });
+      try {
+        const r = await fn(opts);
+        if (!r.canceled) applyPickedAsset(slot, r.assets?.[0]);
+      } catch (e) {
+        Toast.show({ type: 'error', text1: 'Impossible d\'ouvrir l\'image', text2: e?.message });
+      } finally {
+        await clearCameraDraft();
+      }
+    };
     Alert.alert('Ajouter une image', '', [
-      { text: 'Galerie', onPress: async () => {
-        const r = await ImagePicker.launchImageLibraryAsync(galleryOpts);
-        if (!r.canceled) {
-          const a = r.assets[0];
-          if (!checkImageSize(a)) return;
-          const ext = a.uri.split('.').pop()?.toLowerCase() || 'jpg';
-          setters[slot]({ uri: a.uri, base64: a.base64, ext, isNew: true });
-        }
-      }},
+      { text: 'Galerie', onPress: () => launch(ImagePicker.launchImageLibraryAsync, galleryOpts) },
       { text: 'Caméra', onPress: async () => {
-        const r = await ImagePicker.launchCameraAsync(cameraOpts);
-        if (!r.canceled) {
-          const a = r.assets[0];
-          if (!checkImageSize(a)) return;
-          const ext = a.uri.split('.').pop()?.toLowerCase() || 'jpg';
-          setters[slot]({ uri: a.uri, base64: a.base64, ext, isNew: true });
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Permission requise', 'Autorisez l\'accès à l\'appareil photo dans les réglages du téléphone.');
+          return;
         }
+        launch(ImagePicker.launchCameraAsync, cameraOpts);
       }},
       { text: 'Annuler', style: 'cancel' },
     ]);
   }, []);
+
+  // ── Reprise après fermeture de l'app pendant la prise de photo ──────────────
+  useEffect(() => {
+    if (!route.params?.restoreDraft) return;
+    let cancelled = false;
+    (async () => {
+      const d = await readCameraDraft();
+      const asset = await getPendingPickerAsset();
+      await clearCameraDraft();
+      if (cancelled || !d) return;
+      setName(d.name || ''); setPrix(d.prix || ''); setPrixPromo(d.prixPromo ?? '0');
+      setQuantite(d.quantite || ''); setMarque(d.marque || ''); setDescription(d.description || '');
+      setPrixF(d.prixF ?? '0'); setShowPrixF(!!d.showPrixF);
+      setWeight(d.weight || ''); setSizeClass(d.sizeClass || '');
+      setTypeId(d.typeId || ''); setTypeName(d.typeName || '');
+      if (d.origine) origineRef.current = d.origine;
+      setImagesToDelete(d.imagesToDelete || []);
+      setVariantes(d.variantes || []);
+      setDeletedVariantIds(d.deletedVariantIds || []);
+      const [i1, i2, i3] = await Promise.all([d.img1, d.img2, d.img3].map(rehydrateImage));
+      if (cancelled) return;
+      setImg1(i1); setImg2(i2); setImg3(i3);
+      if (asset && d.slot) {
+        let a = asset;
+        if (!a.base64) {
+          const re = await rehydrateImage({ uri: a.uri, isNew: true });
+          a = re ? { ...a, base64: re.base64 } : null;
+        }
+        if (!cancelled) applyPickedAsset(d.slot, a);
+        Toast.show({ type: 'success', text1: 'Photo récupérée', text2: 'Vous pouvez continuer la création du produit.' });
+      } else {
+        Toast.show({ type: 'info', text1: 'Brouillon récupéré', text2: 'Le formulaire a été restauré.' });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [route.params?.restoreDraft]);
 
   const removeImage = useCallback((slot) => {
     const img = { 1: img1, 2: img2, 3: img3 }[slot];

@@ -9,6 +9,7 @@ import { createBottomTabNavigator, BottomTabBar } from '@react-navigation/bottom
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { navigationRef } from './RootNavigation';
+import { readCameraDraft } from '../services/cameraDraftService';
 import { useNavigation } from '@react-navigation/native';
 import { useAuthStore } from '../stores/authStore';
 import { useAgentStore } from '../stores/agentStore';
@@ -608,6 +609,31 @@ export default function AppNavigator() {
       offReactivated();
     };
   }, [isAuthenticated, sellerId]); // eslint-disable-line
+
+  // ─── Reprise de la création produit si Android a fermé l'app pendant la photo ─
+  const cameraRestoreDone = useRef(false);
+  const canUseMain = isAuthenticated && !isAgentAuth && !blockedByAdmin && !isBlocked;
+  useEffect(() => {
+    if (!canUseMain || cameraRestoreDone.current) return;
+    cameraRestoreDone.current = true;
+    let timer;
+    readCameraDraft().then((d) => {
+      if (!d) return;
+      const start = Date.now();
+      const go = () => {
+        if (navigationRef.current?.isReady()) {
+          navigationRef.current.navigate('Main', {
+            screen: 'Produits',
+            params: { screen: 'ProduitUpdate', initial: false, params: { produit: d.produit || null, restoreDraft: Date.now() } },
+          });
+        } else if (Date.now() - start < 8000) {
+          timer = setTimeout(go, 100);
+        }
+      };
+      go();
+    });
+    return () => clearTimeout(timer);
+  }, [canUseMain]);
 
   // Attend que les deux stores aient vérifié leur session
   if (!authChecked || !agentAuthChecked) {
