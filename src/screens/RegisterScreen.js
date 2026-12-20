@@ -1,14 +1,12 @@
 /**
- * RegisterScreen — Inscription vendeur en 4 étapes
+ * RegisterScreen — « Ouvrez votre boutique en 1 minute »
  *
- * Étape 1 — Vérification OTP : l'utilisateur choisit email ou téléphone,
- *            reçoit un code, le valide → obtient un verifiedToken JWT 15min
- * Étape 2 — Identité : nom, prénom, mot de passe
- *            + second contact (email si phone choisi, et inversement)
- * Étape 3 — Boutique + Localisation : nom boutique, catégorie, type,
- *            profil, pays, région
- * Étape 4 — Documents : pièce d'identité (obligatoire), logo (optionnel)
- *            → récapitulatif + soumission
+ * Étape 1 — Vérification : téléphone (SMS) OU e-mail, code à 6 chiffres → verifiedToken (15 min)
+ * Étape 2 — Votre boutique : nom de la boutique + mot de passe (+ pays si inscription par e-mail)
+ *            → POST /createSellerQuick → le vendeur est connecté tout de suite, en mode préparation.
+ *
+ * Le reste (nom, activité, localisation, pièce d'identité, produits) se complète ensuite dans l'app,
+ * via la liste « Pour mettre votre boutique en ligne », puis la boutique est envoyée pour validation.
  */
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
@@ -20,11 +18,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as ImagePicker from 'expo-image-picker';
 import axios from 'axios';
 import Toast from 'react-native-toast-message';
 import { BACKEND_URL } from '../config/constants';
-import ShippingOriginField from '../components/ShippingOriginField';
+import { useAuthStore } from '../stores/authStore';
 
 // Palette fixe de l'inscription (écran hors thème)
 const ORIGIN_COLORS = {
@@ -132,12 +129,10 @@ const PAYS_DATA = [
   { name: 'États-Unis',    flag: '🇺🇸', regions: ['California','Florida','New York','Texas'] },
 ];
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 2;
 const STEP_META = [
-  { title: 'Vérification',  subtitle: 'Confirmez votre email ou téléphone', icon: 'shield-checkmark-outline' },
-  { title: 'Identité',      subtitle: 'Vos informations personnelles',       icon: 'person-outline' },
-  { title: 'Votre boutique',subtitle: 'Activité et localisation',            icon: 'storefront-outline' },
-  { title: 'Documents',     subtitle: 'Pièce d\'identité et logo',           icon: 'document-text-outline' },
+  { title: 'Vérification',   subtitle: 'Votre numéro ou votre e-mail',          icon: 'shield-checkmark-outline' },
+  { title: 'Votre boutique', subtitle: 'Son nom et votre mot de passe, c\'est tout', icon: 'storefront-outline' },
 ];
 
 // ─── Composant Stepper ────────────────────────────────────────────────────────
@@ -409,7 +404,7 @@ function FieldError({ msg }) {
 // ÉTAPE 1 — Vérification OTP
 // ═══════════════════════════════════════════════════════════════════════════════
 function Step1({ form, setField, errors, onOtpVerified }) {
-  const [method, setMethod]       = useState(form.otpMethod || 'email');
+  const [method, setMethod]       = useState(form.otpMethod || 'phone');
   const [country, setCountry]     = useState(COUNTRIES[0]);
   const [phoneRaw, setPhoneRaw]   = useState('');
   const [sending, setSending]     = useState(false);
@@ -497,8 +492,8 @@ function Step1({ form, setField, errors, onOtpVerified }) {
       {!otpSent && (
         <View style={st.methodRow}>
           {[
-            { v: 'email', icon: 'mail-outline',           label: 'Email' },
-            { v: 'phone', icon: 'phone-portrait-outline', label: 'SMS'   },
+            { v: 'phone', icon: 'phone-portrait-outline', label: 'Téléphone' },
+            { v: 'email', icon: 'mail-outline',           label: 'E-mail' },
             // { v: 'whatsapp', icon: 'logo-whatsapp', label: 'WhatsApp' }, // DÉSACTIVÉ
           ].map(m => (
             <TouchableOpacity
@@ -636,340 +631,82 @@ function Step1({ form, setField, errors, onOtpVerified }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ÉTAPE 2 — Identité
+// ÉTAPE 2 — Nom de la boutique + mot de passe
 // ═══════════════════════════════════════════════════════════════════════════════
-function Step2({ form, setField, errors }) {
+function QuickStep({ form, setField, errors }) {
   const [showPass, setShowPass] = useState(false);
-  const [showConf, setShowConf] = useState(false);
-  const [altCountry, setAltCountry] = useState(COUNTRIES[0]);
-  const [altPhone, setAltPhone] = useState('');
-
-  // Synchro du téléphone alternatif dans le formulaire
-  useEffect(() => {
-    const d = strip(altPhone);
-    if (d.length === altCountry.digits) setField('phone', `${altCountry.dial}${d}`);
-    else if (!d) setField('phone', '');
-  }, [altPhone, altCountry]);
-
-  const strength = (() => {
-    const p = form.password || '';
-    let s = 0;
-    if (p.length >= 8) s++;
-    if (/[A-Z]/.test(p)) s++;
-    if (/[0-9]/.test(p)) s++;
-    if (/[^A-Za-z0-9]/.test(p)) s++;
-    return s;
-  })();
-  const strengthColor = ['#E2E8F0', '#EF4444', '#F59E0B', '#3B82F6', '#10B981'][strength];
-  const strengthLabel = ['', 'Trop faible', 'Faible', 'Moyen', 'Fort'][strength];
+  const [paysOpen, setPaysOpen] = useState(false);
+  const pays = PAYS_DATA.find((p) => p.name === form.pays);
 
   return (
     <View style={{ gap: 20 }}>
-      {/* Nom */}
-      <View>
-        <FieldLabel label="Nom de famille" required />
-        <View style={[st.inputWrap, errors.name && st.inputWrapError]}>
-          <Ionicons name="person-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
-          <TextInput style={[st.input, { paddingLeft: 10 }]} placeholder="Ex : Diallo" value={form.name} onChangeText={v => setField('name', v)} autoCapitalize="words" />
+      <View style={st.identifierChip}>
+        <View style={st.identifierChipLeft}>
+          <Ionicons name="checkmark-circle" size={16} color={PRIMARY} />
+          <Text style={st.identifierChipText} numberOfLines={1}>
+            {form.otpMethod === 'email' ? form.email : form.phone} vérifié
+          </Text>
         </View>
-        <FieldError msg={errors.name} />
       </View>
 
-      {/* Prénom */}
       <View>
-        <FieldLabel label="Prénom" required />
-        <View style={[st.inputWrap, errors.userName2 && st.inputWrapError]}>
-          <Ionicons name="person-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
-          <TextInput style={[st.input, { paddingLeft: 10 }]} placeholder="Ex : Moussa" value={form.userName2} onChangeText={v => setField('userName2', v)} autoCapitalize="words" />
-        </View>
-        <FieldError msg={errors.userName2} />
-      </View>
-
-      {/* Second contact (inverse de la méthode OTP) */}
-      {form.otpMethod === 'phone' ? (
-        <View>
-          <FieldLabel label="Adresse email" optional />
-          <View style={[st.inputWrap, errors.email && st.inputWrapError]}>
-            <Ionicons name="mail-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
-            <TextInput style={[st.input, { paddingLeft: 10 }]} placeholder="vous@email.com" value={form.email} onChangeText={v => setField('email', v)} keyboardType="email-address" autoCapitalize="none" />
-          </View>
-          <FieldError msg={errors.email} />
-        </View>
-      ) : (
-        <View>
-          <FieldLabel label="Numéro de téléphone" optional />
-          <View style={[st.phoneWrap, errors.phone && st.inputWrapError]}>
-            <PhoneCountryPicker value={altCountry} onChange={c => { setAltCountry(c); setAltPhone(''); }} />
-            <View style={st.phoneDivider} />
-            <TextInput style={st.phoneInput} placeholder={altCountry.format.replace(/X/g, '0')} value={altPhone} onChangeText={v => setAltPhone(formatPhone(v, altCountry.format))} keyboardType="phone-pad" maxLength={altCountry.format.length} />
-          </View>
-          <FieldError msg={errors.phone} />
-        </View>
-      )}
-
-      {/* Mot de passe */}
-      <View>
-        <FieldLabel label="Mot de passe" required />
-        <View style={[st.inputWrap, errors.password && st.inputWrapError]}>
-          <Ionicons name="lock-closed-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
-          <TextInput style={[st.input, { paddingLeft: 10 }]} placeholder="Min 8 caractères" value={form.password} onChangeText={v => setField('password', v)} secureTextEntry={!showPass} />
-          <TouchableOpacity style={{ padding: 14 }} onPress={() => setShowPass(s => !s)}>
-            <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={18} color={MUTED} />
-          </TouchableOpacity>
-        </View>
-        {form.password?.length > 0 && (
-          <View style={{ marginTop: 7, gap: 4 }}>
-            <View style={{ flexDirection: 'row', gap: 4 }}>
-              {[1, 2, 3, 4].map(i => (
-                <View key={i} style={[st.strengthSeg, { backgroundColor: i <= strength ? strengthColor : '#E2E8F0' }]} />
-              ))}
-            </View>
-            <Text style={[st.strengthLabel, { color: strengthColor }]}>{strengthLabel}</Text>
-          </View>
-        )}
-        <FieldError msg={errors.password} />
-      </View>
-
-      {/* Confirmation */}
-      <View>
-        <FieldLabel label="Confirmer le mot de passe" required />
-        <View style={[st.inputWrap, errors.confirmPassword && st.inputWrapError]}>
-          <Ionicons name="lock-closed-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
-          <TextInput style={[st.input, { paddingLeft: 10 }]} placeholder="Répétez le mot de passe" value={form.confirmPassword} onChangeText={v => setField('confirmPassword', v)} secureTextEntry={!showConf} />
-          <TouchableOpacity style={{ padding: 14 }} onPress={() => setShowConf(s => !s)}>
-            <Ionicons name={showConf ? 'eye-off-outline' : 'eye-outline'} size={18} color={MUTED} />
-          </TouchableOpacity>
-        </View>
-        <FieldError msg={errors.confirmPassword} />
-      </View>
-    </View>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// ÉTAPE 3 — Boutique + Localisation
-// ═══════════════════════════════════════════════════════════════════════════════
-function Step3({ form, setField, errors }) {
-  const [paysOpen, setPaysOpen]     = useState(false);
-  const [regionOpen, setRegionOpen] = useState(false);
-  const paysList   = PAYS_DATA.map(p => p.name);
-  const regionList = form.pays ? (PAYS_DATA.find(p => p.name === form.pays)?.regions || []) : [];
-  const paysFlag   = PAYS_DATA.find(p => p.name === form.pays)?.flag || '🌍';
-
-  return (
-    <View style={{ gap: 20 }}>
-      {/* Nom boutique */}
-      <View>
-        <FieldLabel label="Nom de la boutique" required />
+        <FieldLabel label="Nom de votre boutique" required />
         <View style={[st.inputWrap, errors.storeName && st.inputWrapError]}>
           <Ionicons name="storefront-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
-          <TextInput style={[st.input, { paddingLeft: 10 }]} placeholder="Ex : Boutique Ama" value={form.storeName} onChangeText={v => setField('storeName', v)} />
+          <TextInput
+            style={[st.input, { paddingLeft: 10 }]}
+            placeholder="Ex : Chez Awa Couture"
+            value={form.storeName}
+            onChangeText={(v) => setField('storeName', v)}
+            autoCapitalize="words"
+            maxLength={60}
+          />
         </View>
         <FieldError msg={errors.storeName} />
       </View>
 
-      {/* Catégorie */}
       <View>
-        <FieldLabel label="Catégorie" required />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {CATEGORIES.map(c => (
-            <TouchableOpacity
-              key={c.value}
-              style={[st.chip, form.category === c.value && st.chipActive]}
-              onPress={() => setField('category', c.value)}
-              activeOpacity={0.75}
-            >
-              <Text style={st.chipIcon}>{c.icon}</Text>
-              <Text style={[st.chipLabel, form.category === c.value && { color: PRIMARY, fontWeight: '700' }]}>{c.label}</Text>
-            </TouchableOpacity>
-          ))}
+        <FieldLabel label="Mot de passe" required />
+        <View style={[st.inputWrap, errors.password && st.inputWrapError]}>
+          <Ionicons name="lock-closed-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
+          <TextInput
+            style={[st.input, { paddingLeft: 10 }]}
+            placeholder="8 caractères minimum"
+            value={form.password}
+            onChangeText={(v) => setField('password', v)}
+            secureTextEntry={!showPass}
+            autoCapitalize="none"
+          />
+          <TouchableOpacity style={{ padding: 14 }} onPress={() => setShowPass((v) => !v)}>
+            <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={18} color={MUTED} />
+          </TouchableOpacity>
         </View>
-        {form.category === 'autre' && (
-          <TextInput style={[st.inputWrap, { marginTop: 10, paddingHorizontal: 14, minHeight: 48, fontSize: 14, color: DARK }]}
-            placeholder="Précisez votre catégorie" value={form.categoryCustom} onChangeText={v => setField('categoryCustom', v)} />
-        )}
-        <FieldError msg={errors.category} />
+        <FieldError msg={errors.password} />
       </View>
 
-      {/* Type boutique */}
-      <View>
-        <FieldLabel label="Type de boutique" required />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {STORE_TYPES.map(t => (
-            <TouchableOpacity key={t.value} style={[st.typeCard, form.storeType === t.value && st.typeCardActive]} onPress={() => setField('storeType', t.value)} activeOpacity={0.8}>
-              <Ionicons name={t.icon} size={20} color={form.storeType === t.value ? PRIMARY : MUTED} />
-              <Text style={[st.typeLabel, form.storeType === t.value && { color: PRIMARY }]}>{t.label}</Text>
-              <Text style={st.typeDesc}>{t.desc}</Text>
-              {form.storeType === t.value && <View style={st.typeCheck}><Ionicons name="checkmark" size={10} color="#fff" /></View>}
-            </TouchableOpacity>
-          ))}
-        </View>
-        <FieldError msg={errors.storeType} />
-      </View>
-
-      {/* Profil */}
-      <View>
-        <FieldLabel label="Profil vendeur" required />
-        <View style={{ gap: 10 }}>
-          {BUSINESS_PROFILES.map(p => (
-            <TouchableOpacity key={p.value} style={[st.profileCard, form.businessProfile === p.value && { borderColor: p.color }]} onPress={() => setField('businessProfile', p.value)} activeOpacity={0.8}>
-              <Text style={{ fontSize: 24 }}>{p.icon}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={[st.profileLabel, form.businessProfile === p.value && { color: p.color }]}>{p.label}</Text>
-                <Text style={st.profileDesc}>{p.desc}</Text>
-              </View>
-              <View style={[st.profileRadio, form.businessProfile === p.value && { borderColor: p.color, backgroundColor: p.color }]}>
-                {form.businessProfile === p.value && <Ionicons name="checkmark" size={12} color="#fff" />}
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
-        <FieldError msg={errors.businessProfile} />
-      </View>
-
-      {/* Lieu d'expédition (remplit aussi pays et région) */}
-      <ShippingOriginField
-        value={form.shippingOriginZoneId}
-        colors={ORIGIN_COLORS}
-        onChange={(zoneId, zone) => {
-          setField('shippingOriginZoneId', zoneId);
-          const parts = String(zone?.fullPath || '').split(' > ');
-          const pays = PAYS_DATA.find((p) => p.name.toLowerCase() === String(parts[0] || '').toLowerCase());
-          if (pays) {
-            setField('pays', pays.name);
-            const reg = pays.regions.find((r) => r.toLowerCase().startsWith(String(parts[1] || '').toLowerCase()));
-            if (reg) setField('region', reg);
-          }
-        }}
-      />
-
-      {/* Pays */}
-      <View>
-        <FieldLabel label="Pays" required />
-        <TouchableOpacity style={[st.pickerBtn, errors.pays && st.inputWrapError]} onPress={() => setPaysOpen(true)} activeOpacity={0.8}>
-          {form.pays ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-              <Text style={{ fontSize: 20 }}>{paysFlag}</Text>
-              <Text style={[st.pickerBtnText, { color: DARK }]}>{form.pays}</Text>
-            </View>
-          ) : <Text style={st.pickerBtnText}>Sélectionner un pays</Text>}
-          <Ionicons name="chevron-down" size={16} color={MUTED} />
-        </TouchableOpacity>
-        <FieldError msg={errors.pays} />
-      </View>
-
-      {/* Région */}
-      <View>
-        <FieldLabel label="Région / Ville" required />
-        <TouchableOpacity style={[st.pickerBtn, (!form.pays || errors.region) && st.inputWrapError]} onPress={() => form.pays && setRegionOpen(true)} activeOpacity={0.8} disabled={!form.pays}>
-          <Text style={[st.pickerBtnText, form.region ? { color: DARK } : {}]}>{form.region || (form.pays ? 'Sélectionner une région' : 'Choisissez d\'abord un pays')}</Text>
-          <Ionicons name="chevron-down" size={16} color={MUTED} />
-        </TouchableOpacity>
-        <FieldError msg={errors.region} />
-      </View>
-
-      <ListPicker visible={paysOpen} title="Sélectionner un pays" items={PAYS_DATA} selected={form.pays}
-        onSelect={v => { setField('pays', v); setField('region', ''); }} onClose={() => setPaysOpen(false)} />
-      <ListPicker visible={regionOpen} title="Sélectionner une région" items={regionList} selected={form.region}
-        onSelect={v => setField('region', v)} onClose={() => setRegionOpen(false)} />
-    </View>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// ÉTAPE 4 — Documents + Récapitulatif
-// ═══════════════════════════════════════════════════════════════════════════════
-function Step4({ form, setField, errors, onPickFile }) {
-  return (
-    <View style={{ gap: 22 }}>
-      {/* Pièce d'identité */}
-      <View>
-        <FieldLabel label="Pièce d'identité" required />
-        <Text style={st.uploadHint}>CNI, Passeport ou Permis de conduire (recto)</Text>
-        <UploadBtn
-          label="Importer ma pièce d'identité"
-          hint="JPG, PNG — requis pour la validation"
-          value={form.ownerIdentity}
-          onPress={() => onPickFile('ownerIdentity')}
-          required
-        />
-        <FieldError msg={errors.ownerIdentity} />
-      </View>
-
-      {/* Logo */}
-      <View>
-        <FieldLabel label="Logo de la boutique" optional />
-        <UploadBtn
-          label="Importer mon logo"
-          hint="JPG, PNG — recommandé pour votre vitrine"
-          value={form.logo}
-          onPress={() => onPickFile('logo')}
-        />
-      </View>
-
-      {/* Récapitulatif */}
-      <View style={st.recap}>
-        <Text style={st.recapTitle}>Récapitulatif</Text>
-        {[
-          { icon: 'shield-checkmark-outline', label: form.otpMethod === 'email' ? 'Email vérifié' : 'Téléphone vérifié',
-            value: form.otpMethod === 'email' ? form.email : form.phone },
-          { icon: 'person-outline',   label: 'Nom', value: `${form.name} ${form.userName2}`.trim() },
-          { icon: 'storefront-outline', label: 'Boutique', value: form.storeName },
-          { icon: 'grid-outline',     label: 'Catégorie', value: CATEGORIES.find(c => c.value === form.category)?.label || '' },
-          { icon: 'location-outline', label: 'Localisation', value: [form.pays, form.region].filter(Boolean).join(' · ') },
-        ].map((row, i) => row.value ? (
-          <View key={i} style={st.recapRow}>
-            <View style={st.recapIcon}><Ionicons name={row.icon} size={14} color={PRIMARY} /></View>
-            <Text style={st.recapLabel}>{row.label}</Text>
-            <Text style={st.recapValue} numberOfLines={1}>{row.value}</Text>
-          </View>
-        ) : null)}
-      </View>
-    </View>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// MODAL SUCCÈS
-// ═══════════════════════════════════════════════════════════════════════════════
-function SuccessModal({ visible, storeName, onGoLogin }) {
-  if (!visible) return null;
-  return (
-    <Modal visible transparent animationType="fade">
-      <View style={st.successOverlay}>
-        <View style={st.successCard}>
-          <LinearGradient colors={['#30A08B', '#B17236']} style={st.successHero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-            <View style={st.successCheckCircle}>
-              <Ionicons name="checkmark" size={36} color="#fff" />
-            </View>
-            <Text style={st.successTitle}>Dossier soumis !</Text>
-            <Text style={st.successSub}>
-              <Text style={{ fontWeight: '800' }}>{storeName}</Text> est en cours de validation.
-              Vous serez notifié dans 24–48h.
+      {/* Inscription par e-mail : le pays ne se déduit pas d'un indicatif */}
+      {form.otpMethod === 'email' && (
+        <View>
+          <FieldLabel label="Pays de la boutique" optional />
+          <TouchableOpacity style={st.pickerBtn} onPress={() => setPaysOpen(true)} activeOpacity={0.8}>
+            <Text style={[st.pickerBtnText, pays ? { color: DARK } : {}]}>
+              {pays ? `${pays.flag}  ${pays.name}` : 'Sélectionner un pays'}
             </Text>
-          </LinearGradient>
-          <View style={{ padding: 20, gap: 12 }}>
-            {['Vérification de vos documents', 'Validation par notre équipe', 'Activation de votre boutique'].map((s, i) => (
-              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={[st.successStep, { backgroundColor: i === 0 ? PRIMARY : '#E2E8F0' }]}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: i === 0 ? '#fff' : MUTED }}>{i + 1}</Text>
-                </View>
-                <Text style={{ fontSize: 13, color: DARK, flex: 1 }}>{s}</Text>
-                {i === 0 && <View style={[st.successBadge, { backgroundColor: `${PRIMARY}15` }]}>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: PRIMARY }}>En cours</Text>
-                </View>}
-              </View>
-            ))}
-            <TouchableOpacity style={st.successCTA} onPress={onGoLogin} activeOpacity={0.85}>
-              <LinearGradient colors={['#30A08B', '#1D7A6A']} style={st.successCTAGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-                <Text style={st.successCTAText}>Aller à la connexion</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" />
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
+            <Ionicons name="chevron-down" size={16} color={MUTED} />
+          </TouchableOpacity>
+          <ListPicker visible={paysOpen} title="Sélectionner un pays" items={PAYS_DATA} selected={form.pays}
+            onSelect={(v) => setField('pays', v)} onClose={() => setPaysOpen(false)} />
         </View>
+      )}
+
+      <View style={{ flexDirection: 'row', gap: 10, backgroundColor: `${PRIMARY}10`, borderRadius: 12, padding: 12 }}>
+        <Ionicons name="sparkles-outline" size={18} color={PRIMARY} />
+        <Text style={{ flex: 1, fontSize: 12.5, color: DARK, lineHeight: 18 }}>
+          Vous entrez tout de suite dans votre espace : ajoutez vos produits, complétez votre boutique,
+          puis envoyez-la pour validation. Votre essai gratuit démarre le jour de la mise en ligne.
+        </Text>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -977,18 +714,9 @@ function SuccessModal({ visible, storeName, onGoLogin }) {
 // ÉCRAN PRINCIPAL
 // ═══════════════════════════════════════════════════════════════════════════════
 const INITIAL_FORM = {
-  // OTP
-  otpMethod: 'email', verifiedToken: '',
-  // Identifiant vérifié
+  otpMethod: 'phone', verifiedToken: '',
   email: '', phone: '',
-  // Identité
-  name: '', userName2: '', confirmPassword: '', password: '',
-  // Boutique
-  storeName: '', category: '', categoryCustom: '', storeType: '', businessProfile: '',
-  // Localisation
-  pays: '', region: '', shippingOriginZoneId: '',
-  // Documents
-  ownerIdentity: null, logo: null,
+  storeName: '', password: '', pays: '',
 };
 
 export default function RegisterScreen({ navigation }) {
@@ -1000,7 +728,6 @@ export default function RegisterScreen({ navigation }) {
   const [form,        setForm]        = useState(INITIAL_FORM);
   const [errors,      setErrors]      = useState({});
   const [loading,     setLoading]     = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
 
   const setField = useCallback((k, v) => setForm(f => ({ ...f, [k]: v })), []);
 
@@ -1014,43 +741,13 @@ export default function RegisterScreen({ navigation }) {
   // ── Validation par étape ──────────────────────────────────────────────────
   const validate = () => {
     const e = {};
-    if (step === 1) {
-      // La vérification OTP est gérée dans Step1 directement via onOtpVerified
-      // — on ne devrait pas pouvoir avancer sans le token
-      if (!form.verifiedToken) e.verifiedToken = 'Vérifiez votre identifiant avant de continuer.';
-    }
+    if (step === 1 && !form.verifiedToken) e.verifiedToken = 'Vérifiez votre identifiant avant de continuer.';
     if (step === 2) {
-      if (!form.name || form.name.trim().length < 3) e.name = 'Minimum 3 caractères.';
-      if (!form.userName2 || form.userName2.trim().length < 2) e.userName2 = 'Minimum 2 caractères.';
-      if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Email invalide.';
-      if (!form.password || form.password.length < 8) e.password = 'Minimum 8 caractères.';
-      if (form.password !== form.confirmPassword) e.confirmPassword = 'Les mots de passe ne correspondent pas.';
-    }
-    if (step === 3) {
       if (!form.storeName || form.storeName.trim().length < 2) e.storeName = 'Minimum 2 caractères.';
-      if (!form.category) e.category = 'Sélectionnez une catégorie.';
-      if (form.category === 'autre' && !form.categoryCustom?.trim()) e.category = 'Précisez votre catégorie.';
-      if (!form.storeType) e.storeType = 'Sélectionnez un type.';
-      if (!form.businessProfile) e.businessProfile = 'Sélectionnez un profil.';
-      if (!form.pays) e.pays = 'Sélectionnez un pays.';
-      if (!form.region) e.region = 'Sélectionnez une région.';
-    }
-    if (step === 4) {
-      if (!form.ownerIdentity) e.ownerIdentity = "La pièce d'identité est obligatoire.";
+      if (!form.password || form.password.length < 8) e.password = 'Minimum 8 caractères.';
     }
     setErrors(e);
     return Object.keys(e).length === 0;
-  };
-
-  // ── Pick image ────────────────────────────────────────────────────────────
-  const pickFile = async (field) => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Toast.show({ type: 'error', text1: 'Permission refusée' }); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
-    if (!result.canceled && result.assets?.[0]) {
-      const a = result.assets[0];
-      setField(field, { uri: a.uri, name: a.fileName || `${field}-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
-    }
   };
 
   // ── Navigation étapes ─────────────────────────────────────────────────────
@@ -1081,46 +778,35 @@ export default function RegisterScreen({ navigation }) {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
-  // ── Soumission ────────────────────────────────────────────────────────────
+  // ── Création du compte → connexion immédiate (mode préparation) ─────────
   const submit = async () => {
     setLoading(true);
     try {
-      const fd = new FormData();
-      // FormData de React Native : pas de .set() → les champs recalculés sont exclus puis ajoutés une fois
-      const skip = new Set(['ownerIdentity', 'logo', 'categoryCustom', 'pays', 'confirmPassword', 'otpMethod', 'region', 'city', 'category']);
-      Object.entries(form).forEach(([k, v]) => {
-        if (skip.has(k) || v === null || v === undefined || v === '') return;
-        fd.append(k, String(v));
-      });
-      // Convention commune (web, admin, produits) : region = pays, city = région/ville
-      fd.append('region', form.pays);
-      fd.append('city', form.region);
-      // Catégorie (personnalisée si « Autre »)
-      fd.append('category', form.category === 'autre' && form.categoryCustom?.trim() ? form.categoryCustom.trim() : form.category);
-      fd.append('planType', 'Starter');
-      if (form.ownerIdentity) fd.append('ownerIdentity', form.ownerIdentity);
-      if (form.logo) fd.append('logo', form.logo);
-
-      await axios.post(`${BACKEND_URL}/createSeller`, fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 60000,
-      });
-      setShowSuccess(true);
+      const res = await axios.post(`${BACKEND_URL}/createSellerQuick`, {
+        verifiedToken: form.verifiedToken,
+        storeName: form.storeName.trim(),
+        password: form.password,
+        ...(form.pays ? { country: form.pays } : {}),
+        planType: 'Starter',
+      }, { timeout: 30000 });
+      const r = await useAuthStore.getState().applyLoginResponse(res.data);
+      if (!r.success) throw new Error(r.error || 'Réponse serveur invalide');
+      Toast.show({ type: 'success', text1: 'Votre boutique est créée 🎉', text2: 'Complétez-la pour la mettre en ligne.', visibilityTime: 5000 });
+      // Le navigateur bascule tout seul sur l'app (session ouverte)
     } catch (e) {
-      const msg   = e.response?.data?.error?.message || e.response?.data?.message || 'Erreur lors de la création.';
+      const msg   = e.response?.data?.error?.message || e.response?.data?.message || e.message || 'Erreur lors de la création.';
       const field = e.response?.data?.error?.field;
       const code  = e.response?.data?.code;
-
-      if (code === 'INVALID_VERIFIED_TOKEN') {
+      if (code === 'INVALID_VERIFIED_TOKEN' || code === 'MISSING_VERIFIED_TOKEN') {
         setStep(1);
         setField('verifiedToken', '');
-        Toast.show({ type: 'error', text1: 'Session expirée', text2: 'Recommencez la vérification OTP.', visibilityTime: 5000 });
+        Toast.show({ type: 'error', text1: 'Vérification expirée', text2: 'Recevez un nouveau code pour continuer.', visibilityTime: 5000 });
         return;
       }
-      if (field) {
-        const stepOf = { email: 1, phone: 1, storeName: 3 };
-        const target = stepOf[field];
-        if (target && target !== step) setStep(target);
+      if (field === 'email' || field === 'phone') {
+        setStep(1);
+        setField('verifiedToken', '');
+      } else if (field) {
         setErrors({ [field]: msg });
       }
       Toast.show({ type: 'error', text1: 'Erreur', text2: msg, visibilityTime: 5000 });
@@ -1135,12 +821,6 @@ export default function RegisterScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
       <StatusBar barStyle="light-content" />
-
-      <SuccessModal
-        visible={showSuccess}
-        storeName={form.storeName}
-        onGoLogin={() => navigation.replace('Login')}
-      />
 
       {/* ── HEADER ── */}
       <LinearGradient colors={grad} style={[st.hero, { paddingTop: insets.top + 8 }]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
@@ -1185,9 +865,7 @@ export default function RegisterScreen({ navigation }) {
 
           <Animated.View style={{ transform: [{ translateX: slideAnim }] }}>
             {step === 1 && <Step1 form={form} setField={setField} errors={errors} onOtpVerified={handleOtpVerified} />}
-            {step === 2 && <Step2 form={form} setField={setField} errors={errors} />}
-            {step === 3 && <Step3 form={form} setField={setField} errors={errors} />}
-            {step === 4 && <Step4 form={form} setField={setField} errors={errors} onPickFile={pickFile} />}
+            {step === 2 && <QuickStep form={form} setField={setField} errors={errors} />}
           </Animated.View>
 
           {/* CTA — masqué à l'étape 1 (la progression se fait via le bouton "Vérifier le code") */}
@@ -1197,7 +875,7 @@ export default function RegisterScreen({ navigation }) {
                 {loading
                   ? <ActivityIndicator color="#fff" size="small" />
                   : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Text style={st.ctaText}>{step === TOTAL_STEPS ? 'Créer ma boutique' : 'Continuer'}</Text>
+                      <Text style={st.ctaText}>{step === TOTAL_STEPS ? 'Ouvrir ma boutique' : 'Continuer'}</Text>
                       <View style={st.ctaIcon}>
                         <Ionicons name={step === TOTAL_STEPS ? 'checkmark' : 'arrow-forward'} size={16} color={grad[0]} />
                       </View>

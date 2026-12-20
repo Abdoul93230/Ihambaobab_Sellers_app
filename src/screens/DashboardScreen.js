@@ -14,6 +14,7 @@ import SUBSCRIPTION_CONFIG from '../config/subscriptionConfig';
 import { useModules } from '../hooks/useModules';
 import { useTheme } from '../context/ThemeContext';
 import { useAuthStore } from '../stores/authStore';
+import OnboardingChecklistScreen from './OnboardingChecklistScreen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTutorial } from '../hooks/useTutorial';
 import { useTourTabContext } from '../context/TourTabContext';
@@ -971,7 +972,14 @@ const VIEWS = [
   { key: 'marketplace', label: 'Marketplace', icon: 'globe-outline', color: '#267a6b' },
 ];
 
+// Boutique en préparation (inscription simplifiée) : l'accueil affiche la liste
+// « Pour mettre votre boutique en ligne » au lieu du tableau de bord (encore vide)
 export default function DashboardScreen() {
+  const preparing = useAuthStore((st) => !st.seller?.isvalid && st.subscription?.status === 'preparing');
+  return preparing ? <OnboardingChecklistScreen /> : <DashboardMain />;
+}
+
+function DashboardMain() {
   const { tourDone, markTourDone, pendingTour, consumeTour } = useTutorial();
   const [showTour, setShowTour] = useState(false);
   const [tourTargets, setTourTargets] = useState({});

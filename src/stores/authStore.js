@@ -59,6 +59,65 @@ export const useAuthStore = create((set) => ({
   isResubscriptionToken: false, // true = token limité abonnement uniquement (1h)
   blockedByAdmin: false,        // compte bloqué manuellement par un admin (≠ abonnement expiré)
   adminBlockReason: null,       // raison communiquée par l'admin
+  // Inscription simplifiée : boutique en préparation (pas encore validée) et sa liste « Pour mettre en ligne »
+  onboarding: null,             // { status: preparing|submitted|live, items, ready, done, total, reviewNote }
+
+  // ─── Liste « Pour mettre votre boutique en ligne » ────────────────────────
+  refreshOnboarding: async () => {
+    const { seller } = useAuthStore.getState();
+    const id = storeIdOf(seller);
+    if (!id || seller?.isvalid) return null;
+    try {
+      const r = await apiClient.get(`/seller/onboarding/${id}`);
+      const data = r.data?.data || null;
+      if (data) set({ onboarding: data });
+      // Boutique validée entre-temps : on repasse en session normale (abonnement d'essai démarré)
+      if (data?.status === 'live') {
+        const st = useAuthStore.getState();
+        const liveSeller = { ...st.seller, isvalid: true, subscriptionStatus: 'trial' };
+        await saveSession({ token: st.token, seller: liveSeller, subscription: { ...(st.subscription || {}), status: 'trial' } });
+        set({ onboarding: null });
+        await useAuthStore.getState().verifyAuth();
+      }
+      return data;
+    } catch (_) { return null; }
+  },
+
+  submitOnboarding: async () => {
+    const { seller } = useAuthStore.getState();
+    const id = storeIdOf(seller);
+    try {
+      const r = await apiClient.post(`/seller/onboarding/${id}/submit`);
+      if (r.data?.data) set({ onboarding: r.data.data });
+      return { success: true, message: r.data?.message };
+    } catch (e) {
+      const d = e.response?.data;
+      if (d?.checklist) set({ onboarding: d.checklist });
+      return { success: false, error: d?.message || 'Envoi impossible. Vérifiez votre connexion.' };
+    }
+  },
+
+  // ─── Ouvre la session à partir d'une réponse de connexion / d'inscription ─
+  applyLoginResponse: async (data) => {
+    const token = data?.token;
+    const seller = data?.user || data?.seller;
+    if (!token || !seller) return { success: false, error: 'Réponse serveur invalide' };
+    const preparing = data.accountStatus === 'preparing';
+    const subscription = {
+      planName: data.subscription?.current?.planType || 'Starter',
+      status: preparing ? 'preparing' : (data.subscription?.statusInfo?.status || seller.subscriptionStatus || 'active'),
+      endDate: preparing ? null : (data.subscription?.current?.endDate || null),
+      daysRemaining: preparing ? null : (data.subscription?.daysRemaining ?? null),
+      commission: data.subscription?.current?.commission ?? 5,
+    };
+    await saveSession({ token, seller, subscription });
+    await ensureDbOwner(storeIdOf(seller)).catch(() => {}); // cache d'une autre boutique → vidé
+    set({
+      seller, token, subscription, isAuthenticated: true, loading: false, error: null, isResubscriptionToken: false,
+      onboarding: preparing ? (data.onboarding || null) : null,
+    });
+    return { success: true, preparing };
+  },
 
   // ─── Vérification au démarrage de l'app ───────────────────────────────────
   verifyAuth: async () => {
@@ -107,6 +166,16 @@ export const useAuthStore = create((set) => ({
               subscription: { ...(stored.subscription || {}), status: 'suspended' },
               isAuthenticated: true, authChecked: true,
             });
+          }
+
+          // Boutique en préparation (inscription simplifiée) : pas d'abonnement actif à vérifier
+          if (res.data?.accountStatus === 'preparing') {
+            const prepSeller = { ...stored.seller, isvalid: false, subscriptionStatus: 'preparing' };
+            const prepSub = { ...(stored.subscription || {}), status: 'preparing', daysRemaining: null };
+            await saveSession({ token: stored.token, seller: prepSeller, subscription: prepSub });
+            set({ seller: prepSeller, token: stored.token, subscription: prepSub, isAuthenticated: true, authChecked: true, isResubscriptionToken: false });
+            useAuthStore.getState().refreshOnboarding().catch(() => {});
+            return;
           }
 
           // Mise à jour des champs dynamiques (isvalid, subscriptionStatus)
@@ -204,27 +273,15 @@ export const useAuthStore = create((set) => ({
       const res = await apiClient.post('/SellerLogin', body);
       const data = res.data;
 
-      // Réponse : { token, user: { id, name, email, storeName, subscriptionStatus, ... } }
+      // Réponse : { token, user, subscription, accountStatus? ('preparing' = boutique en préparation) }
+      const applied = await useAuthStore.getState().applyLoginResponse(data);
+      if (!applied.success) {
+        set({ loading: false, error: applied.error });
+        return applied;
+      }
       const token = data.token;
       const seller = data.user || data.seller;
-
-      if (!token || !seller) {
-        set({ loading: false, error: 'Réponse serveur invalide' });
-        return { success: false, error: 'Réponse serveur invalide' };
-      }
-
-      // Infos abonnement depuis la réponse login
-      const subscription = {
-        planName: data.subscription?.current?.planType || 'Starter',
-        status: data.subscription?.statusInfo?.status || seller.subscriptionStatus || 'active',
-        endDate: data.subscription?.current?.endDate || null,
-        daysRemaining: data.subscription?.daysRemaining ?? null,
-        commission: data.subscription?.current?.commission ?? 5,
-      };
-
-      await saveSession({ token, seller, subscription });
-      await ensureDbOwner(storeIdOf(seller)).catch(() => {}); // cache d'une autre boutique → vidé
-      set({ seller, token, subscription, isAuthenticated: true, loading: false, error: null, isResubscriptionToken: false });
+      const subscription = useAuthStore.getState().subscription;
 
       // Rescue les mutations vendeur bloquées sur 'failed' (ex: token expiré)
       try {
@@ -342,7 +399,7 @@ export const useAuthStore = create((set) => ({
       const { mutationQueue } = require('../services/mutationQueue');
       mutationQueue.reset();
     } catch (_) {}
-    set({ seller: null, token: null, isAuthenticated: false, authChecked: true, error: null,
+    set({ seller: null, token: null, isAuthenticated: false, authChecked: true, error: null, onboarding: null,
           isResubscriptionToken: false, blockedByAdmin: false, adminBlockReason: null });
   },
 

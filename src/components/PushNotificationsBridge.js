@@ -213,6 +213,10 @@ export default function PushNotificationsBridge() {
         readAt: null,
         receivedAt: new Date().toISOString(),
       });
+      // Boutique en préparation : validée ou corrections demandées → liste à jour tout de suite
+      if (['account_approved', 'account_changes_requested'].includes(data.type)) {
+        useAuthStore.getState().refreshOnboarding().catch(() => {});
+      }
     });
     return () => sub.remove();
   }, []);
