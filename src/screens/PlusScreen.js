@@ -178,6 +178,11 @@ export default function PlusScreen() {
         <MenuSection
           title="COMPTE"
           items={[{
+            label: 'Mon badge vendeur',
+            icon: 'ribbon-outline',
+            color: '#B17236',
+            onPress: () => navigation.navigate('MonBadge'),
+          }, {
             label: 'Paramètres du compte',
             icon: 'person-circle-outline',
             color: '#30A08B',

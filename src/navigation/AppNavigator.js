@@ -48,6 +48,7 @@ import PerformanceProduitsScreen from '../screens/PerformanceProduitsScreen';
 import AlertesStockScreen from '../screens/AlertesStockScreen';
 import AProposScreen from '../screens/AProposScreen';
 import LegalScreen from '../screens/LegalScreen';
+import MonBadgeScreen from '../screens/MonBadgeScreen';
 import SyncIndicator from '../components/SyncIndicator';
 import PhotoProfileModal from '../components/PhotoProfileModal';
 import { useNotificationStore } from '../stores/notificationStore';
@@ -705,6 +706,11 @@ export default function AppNavigator() {
               name="SellerSettings"
               component={SellerSettingsScreen}
               options={{ headerShown: true, header: () => <AppHeader pageTitle="Paramètres du compte" /> }}
+            />
+            <Stack.Screen
+              name="MonBadge"
+              component={MonBadgeScreen}
+              options={{ headerShown: true, header: () => <AppHeader pageTitle="Mon badge" /> }}
             />
             <Stack.Screen
               name="APropos"

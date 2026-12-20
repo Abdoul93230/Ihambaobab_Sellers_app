@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTutorial } from '../hooks/useTutorial';
 import { useTourTabContext } from '../context/TourTabContext';
 import { useTourOverlayStore } from '../stores/tourOverlayStore';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 
 const { width: W } = Dimensions.get('window');
 const ITEM_H = 44;
@@ -974,6 +974,30 @@ const VIEWS = [
 
 // Boutique en préparation (inscription simplifiée) : l'accueil affiche la liste
 // « Pour mettre votre boutique en ligne » au lieu du tableau de bord (encore vide)
+// Raccourci vers « Mon badge » : badge vendeur à partager + code de parrainage
+function BadgeTeaser({ colors }) {
+  const navigation = useNavigation();
+  return (
+    <TouchableOpacity
+      onPress={() => navigation.navigate('MonBadge')}
+      activeOpacity={0.85}
+      style={{
+        flexDirection: 'row', alignItems: 'center', gap: 12,
+        padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#B2905F55', backgroundColor: colors.bgCard,
+      }}
+    >
+      <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#B1723622', alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name="ribbon" size={20} color="#B17236" />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>Mon badge vendeur officiel</Text>
+        <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 1 }}>Partagez votre boutique sur WhatsApp et Facebook</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </TouchableOpacity>
+  );
+}
+
 export default function DashboardScreen() {
   const preparing = useAuthStore((st) => !st.seller?.isvalid && st.subscription?.status === 'preparing');
   return preparing ? <OnboardingChecklistScreen /> : <DashboardMain />;
@@ -1404,6 +1428,7 @@ function DashboardMain() {
             }
           >
             <DashboardHeader {...headerProps} />
+            <BadgeTeaser colors={colors} />
             <View style={styles.offlineCustomWrap}>
               <View style={[styles.offlineCustomCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
                 <Ionicons name="cloud-offline-outline" size={40} color={colors.textMuted} />
@@ -1447,6 +1472,7 @@ function DashboardMain() {
                   contentContainerStyle={styles.viewScroll}
                 >
                   <DashboardHeader {...headerProps} />
+                  <BadgeTeaser colors={colors} />
                   <ViewPOS
                     bilanData={bilanData}
                     historyData={historyData}
@@ -1477,6 +1503,7 @@ function DashboardMain() {
                   contentContainerStyle={styles.viewScroll}
                 >
                   <DashboardHeader {...headerPropsBase} />
+                  <BadgeTeaser colors={colors} />
                   <ViewMarketplace
                     bilanData={bilanData}
                     historyData={historyData}

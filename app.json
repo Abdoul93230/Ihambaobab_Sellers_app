@@ -54,6 +54,15 @@
     "plugins": [
       "expo-secure-store",
       [
+        "expo-media-library",
+        {
+          "photosPermission": "Ihambaobab Pro accède à vos photos pour enregistrer votre badge vendeur.",
+          "savePhotosPermission": "Ihambaobab Pro enregistre votre badge vendeur dans votre galerie.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": ["photo"]
+        }
+      ],
+      [
         "expo-notifications",
         {
           "color": "#30A08B",

@@ -699,6 +699,22 @@ function QuickStep({ form, setField, errors }) {
         </View>
       )}
 
+      <View>
+        <FieldLabel label="Code parrain" optional />
+        <View style={st.inputWrap}>
+          <Ionicons name="ribbon-outline" size={17} color={MUTED} style={{ marginLeft: 14 }} />
+          <TextInput
+            style={[st.input, { paddingLeft: 10 }]}
+            placeholder="Code vendeur vu sur un badge (ex : AICHA27)"
+            value={form.sellerRef}
+            onChangeText={(v) => setField('sellerRef', v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={12}
+          />
+        </View>
+      </View>
+
       <View style={{ flexDirection: 'row', gap: 10, backgroundColor: `${PRIMARY}10`, borderRadius: 12, padding: 12 }}>
         <Ionicons name="sparkles-outline" size={18} color={PRIMARY} />
         <Text style={{ flex: 1, fontSize: 12.5, color: DARK, lineHeight: 18 }}>
@@ -716,8 +732,21 @@ function QuickStep({ form, setField, errors }) {
 const INITIAL_FORM = {
   otpMethod: 'phone', verifiedToken: '',
   email: '', phone: '',
-  storeName: '', password: '', pays: '',
+  storeName: '', password: '', pays: '', sellerRef: '',
 };
+
+// Code parrain vendeur transmis par le lien Play Store (…&referrer=sref%3DCODE)
+async function readInstallReferrerCode() {
+  if (Platform.OS !== 'android') return '';
+  try {
+    const Application = require('expo-application');
+    const raw = await Application.getInstallReferrerAsync();
+    const m = /(?:^|&)sref=([A-Za-z0-9]{3,12})/.exec(decodeURIComponent(String(raw || '')));
+    return m ? m[1].toUpperCase() : '';
+  } catch {
+    return '';
+  }
+}
 
 export default function RegisterScreen({ navigation }) {
   const insets   = useSafeAreaInsets();
@@ -730,6 +759,13 @@ export default function RegisterScreen({ navigation }) {
   const [loading,     setLoading]     = useState(false);
 
   const setField = useCallback((k, v) => setForm(f => ({ ...f, [k]: v })), []);
+
+  // Préremplit le code parrain si l'app a été installée depuis le lien d'un badge
+  useEffect(() => {
+    readInstallReferrerCode().then((code) => {
+      if (code) setForm((f) => (f.sellerRef ? f : { ...f, sellerRef: code }));
+    });
+  }, []);
 
   // ── Animation slide ────────────────────────────────────────────────────────
   const animateStep = (dir) => {
@@ -787,6 +823,7 @@ export default function RegisterScreen({ navigation }) {
         storeName: form.storeName.trim(),
         password: form.password,
         ...(form.pays ? { country: form.pays } : {}),
+        ...(form.sellerRef ? { sellerRef: form.sellerRef } : {}),
         planType: 'Starter',
       }, { timeout: 30000 });
       const r = await useAuthStore.getState().applyLoginResponse(res.data);
