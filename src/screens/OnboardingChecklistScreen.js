@@ -3,13 +3,16 @@
  * liste « Pour mettre votre boutique en ligne », puis envoi pour validation.
  * Remplace le tableau de bord tant que la boutique n'est pas validée.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 import { useAuthStore } from '../stores/authStore';
 import { useTheme } from '../context/ThemeContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import OnboardingStepSheet, { SHEET_STEPS, PENDING_FILE_KEY } from '../components/OnboardingStepSheet';
+import { getPendingPickerAsset } from '../services/cameraDraftService';
 
 const ICONS = {
   identity: 'person-outline',
@@ -39,13 +42,32 @@ export default function OnboardingChecklistScreen() {
     setRefreshing(false);
   };
 
+  const [sheet, setSheet] = useState(null); // { step, asset? }
+
+  const openProduct = () => navigation.navigate('Produits', { screen: 'ProduitUpdate', params: { produit: null }, initial: false });
+
   const openItem = (key) => {
-    if (key === 'product') {
-      navigation.navigate('Produits', { screen: 'ProduitUpdate', params: { produit: null }, initial: false });
-      return;
-    }
+    if (key === 'product') { openProduct(); return; }
+    // Mini-formulaire dédié (ancien serveur sans listes de choix : on garde les paramètres)
+    if (SHEET_STEPS.includes(key) && onboarding?.options) { setSheet({ step: key }); return; }
     navigation.navigate('SellerSettings');
   };
+
+  const closeSheet = (reason) => {
+    setSheet(null);
+    if (reason === 'done') Toast.show({ type: 'success', text1: 'Tout est prêt 🎉', text2: 'Envoyez votre boutique pour validation.' });
+  };
+
+  // Android a pu fermer l'app pendant la photo de la pièce d'identité ou du logo : on la récupère
+  useEffect(() => {
+    (async () => {
+      const kind = await AsyncStorage.getItem(PENDING_FILE_KEY).catch(() => null);
+      if (!kind) return;
+      await AsyncStorage.removeItem(PENDING_FILE_KEY).catch(() => {});
+      const asset = await getPendingPickerAsset();
+      if (asset && SHEET_STEPS.includes(kind)) setSheet({ step: kind, asset });
+    })();
+  }, []);
 
   const submit = async () => {
     setSending(true);
@@ -157,6 +179,14 @@ export default function OnboardingChecklistScreen() {
           Le bouton s'active quand toutes les étapes obligatoires sont faites.
         </Text>
       )}
+
+      <OnboardingStepSheet
+        visible={!!sheet}
+        step={sheet?.step}
+        initialAsset={sheet?.asset}
+        onClose={closeSheet}
+        onOpenProduct={openProduct}
+      />
 
       {/* Comment ça marche */}
       <View style={[s.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>

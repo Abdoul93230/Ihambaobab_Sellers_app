@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import apiClient, { BACKEND_URL, abortSessionRequests } from '../config/api';
+import apiClient, { BACKEND_URL, abortSessionRequests, TIMEOUTS } from '../config/api';
 import { STORAGE_KEY } from '../config/constants';
 import axios from 'axios';
 import { resetFailedSellerMutations, ensureDbOwner } from '../db/database';
@@ -81,6 +81,59 @@ export const useAuthStore = create((set) => ({
       }
       return data;
     } catch (_) { return null; }
+  },
+
+  // Mini-formulaire d'une étape (identity | activity | location)
+  saveOnboardingStep: async (step, body) => {
+    const id = storeIdOf(useAuthStore.getState().seller);
+    try {
+      const r = await apiClient.post(`/seller/onboarding/${id}/step/${step}`, body);
+      const data = r.data?.data;
+      if (data) {
+        set({ onboarding: data });
+        // Nom de boutique, logo… : on garde la fiche locale à jour
+        if (data.values) {
+          const st = useAuthStore.getState();
+          const seller = { ...st.seller, name: data.values.name, userName2: data.values.userName2 };
+          set({ seller });
+          saveSession({ token: st.token, seller, subscription: st.subscription }).catch(() => {});
+        }
+      }
+      return { success: true, data };
+    } catch (e) {
+      const d = e.response?.data;
+      return { success: false, error: d?.message || 'Enregistrement impossible. Vérifiez votre connexion.', field: d?.field };
+    }
+  },
+
+  // Pièce d'identité (image ou PDF) ou logo : asset = { uri, mimeType?, name? }
+  uploadOnboardingFile: async (kind, asset) => {
+    const id = storeIdOf(useAuthStore.getState().seller);
+    try {
+      const uri = asset.uri;
+      const ext = (asset.name || uri).split('?')[0].split('.').pop()?.toLowerCase() || 'jpg';
+      const type = asset.mimeType || (ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : 'image/jpeg');
+      const form = new FormData();
+      form.append('file', { uri, name: asset.name || `${kind}.${ext}`, type });
+      const r = await apiClient.post(`/seller/onboarding/${id}/${kind}`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: TIMEOUTS.UPLOAD,
+      });
+      const data = r.data?.data;
+      if (data) {
+        set({ onboarding: data });
+        if (kind === 'logo' && data.values?.logo) {
+          const st = useAuthStore.getState();
+          const seller = { ...st.seller, logo: data.values.logo };
+          set({ seller });
+          saveSession({ token: st.token, seller, subscription: st.subscription }).catch(() => {});
+        }
+      }
+      return { success: true, data };
+    } catch (e) {
+      const d = e.response?.data;
+      return { success: false, error: d?.message || 'Envoi impossible. Vérifiez votre connexion et réessayez.' };
+    }
   },
 
   submitOnboarding: async () => {
