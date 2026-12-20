@@ -145,7 +145,7 @@ export const useAuthStore = create((set) => ({
       return { success: true, message: r.data?.message };
     } catch (e) {
       const d = e.response?.data;
-      if (d?.checklist) set({ onboarding: d.checklist });
+      if (d?.checklist) set({ onboarding: { ...(useAuthStore.getState().onboarding || {}), ...d.checklist } });
       return { success: false, error: d?.message || 'Envoi impossible. Vérifiez votre connexion.' };
     }
   },
