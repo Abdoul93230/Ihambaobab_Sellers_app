@@ -12,7 +12,7 @@ import { prefetchProductImages } from '../utils/imagePrefetch';
 
 // ─── Délais de fraîcheur (filet de sécurité uniquement) ──────────────────────
 const STALE_AFTER = {
-  modules:    Infinity,           // jamais (admin change ça)
+  modules:    10 * 60 * 1000,     // l'admin peut activer/désactiver un module : on revérifie toutes les 10 min
   types:      Infinity,           // jamais (admin crée les types)
   categories: Infinity,           // jamais (admin crée les catégories)
   produits:   30 * 60 * 1000,
@@ -190,9 +190,11 @@ const fetchers = {
   modules: async () => {
     const res = await apiClient.get('/api/modules/acces');
     const modules = res.data?.data?.modules || null;
+    // Réponse vide : on garde la liste connue et on réessaiera au prochain passage
+    if (!modules) return;
     useSyncStore.getState().setStoreData('modules', modules);
     // Persisté dans SQLite pour survie offline — rechargé dans loadFromDB
-    if (modules) await setMeta('cached_modules', JSON.stringify(modules));
+    await setMeta('cached_modules', JSON.stringify(modules));
     await markFetched('modules');
   },
 
@@ -335,6 +337,9 @@ export const syncService = {
         toFetch.push('bilan');
       if (!store.creances || store.creances.length === 0 || (serverTs.creances && (!localCreances || serverTs.creances > localCreances)))
         toFetch.push('creances');
+      // Modules activés par l'admin : revérifiés s'ils manquent ou datent de plus de 10 min
+      if (!store.modules || await isStale('modules'))
+        toFetch.push('modules');
 
       // 4. Supprime les produits effacés côté serveur de SQLite + store
       const deletedIds = serverTs.deletedIds;
