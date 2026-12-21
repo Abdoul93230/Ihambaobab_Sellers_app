@@ -803,6 +803,16 @@ function OrderDetailModal({ order, sellerId, isOffline, onClose, onOrderUpdated,
 
   useEffect(() => { if (order) setLocalOrder(order); }, [order]);
 
+  // Prévenir l'écran parent APRÈS l'affichage : appeler son setState depuis un updater
+  // (setLocalOrder(prev => …)) se ferait pendant le rendu et React le refuse.
+  const notifyParent = useRef(false);
+  useEffect(() => {
+    if (notifyParent.current && localOrder) {
+      notifyParent.current = false;
+      onOrderUpdated?.(localOrder);
+    }
+  }, [localOrder]);
+
   // Pulsation sur le bouton "Tout valider" pour attirer l'attention
   useEffect(() => {
     if (!localOrder) return;
@@ -854,7 +864,7 @@ function OrderDetailModal({ order, sellerId, isOffline, onClose, onOrderUpdated,
               i === idx ? { ...p, isValideSeller: res.data.data?.isValideSeller ?? !p.isValideSeller } : p
             ),
           };
-          onOrderUpdated?.(updated);
+          notifyParent.current = true;
           return updated;
         });
       }
@@ -877,14 +887,14 @@ function OrderDetailModal({ order, sellerId, isOffline, onClose, onOrderUpdated,
         );
         setLocalOrder(prev => {
           const updated = { ...prev, sellerProducts: prev.sellerProducts.map(p => ({ ...p, isValideSeller: false })) };
-          onOrderUpdated?.(updated);
+          notifyParent.current = true;
           return updated;
         });
       } else {
         await apiClient.put(`/seller-orders/${localOrder._id}/validate/${sellerId}`);
         setLocalOrder(prev => {
           const updated = { ...prev, sellerProducts: prev.sellerProducts.map(p => ({ ...p, isValideSeller: true })) };
-          onOrderUpdated?.(updated);
+          notifyParent.current = true;
           return updated;
         });
         Toast.show({ type: 'success', text1: '✅ Articles validés !', text2: 'Le client sera notifié.' });
