@@ -252,14 +252,15 @@ function StatusCard({ subData, statusInfo, subscription, productCount, queuedSub
             <Text style={[s.infoBoxLine, { color: '#C2410C' }]}>Renouvelez maintenant pour éviter toute interruption de service.</Text>
           </View>
         )}
-        {/* Bannière marketplace upgrade Starter */}
+        {/* Bannière visibilité marketplace (Starter) */}
         {planName === 'Starter' && (
           <View style={[s.posBanner, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
             <Ionicons name="globe-outline" size={16} color="#2563EB" />
             <View style={{ flex: 1 }}>
-              <Text style={[s.posBannerTitle, { color: '#1E3A8A' }]}>Publiez vos produits sur la marketplace</Text>
+              <Text style={[s.posBannerTitle, { color: '#1E3A8A' }]}>Gagnez en visibilité sur la marketplace</Text>
               <Text style={[s.posBannerSub, { color: '#1D4ED8' }]}>
-                Plan Pro (2 500 FCFA/mois) — vos produits visibles par tous les acheteurs sur IhamBaobab.
+                Vos produits sont déjà visibles sur IhamBaobab. Plan Pro (2 500 FCFA/mois) : ils passent devant
+                ceux des boutiques Starter, commission 2,5 % au lieu de 5 %, produits illimités et bannières.
               </Text>
             </View>
           </View>

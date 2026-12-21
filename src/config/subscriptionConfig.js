@@ -13,7 +13,7 @@ const SUBSCRIPTION_CONFIG = {
   PLANS: {
     Starter: {
       name: 'Starter',
-      description: "Idéal pour débuter. 1 mois d'essai gratuit, aucun paiement requis.",
+      description: "Idéal pour débuter : boutique visible sur la marketplace. 1 mois d'essai gratuit, aucun paiement requis.",
       agentQuota: 0,
       pricing: {
         monthly: 1000,
@@ -21,12 +21,13 @@ const SUBSCRIPTION_CONFIG = {
         trialMonths: 1,
         annualDiscount: 0.10,
       },
-      commission: null,  // N/A — pas d'accès marketplace, aucune vente marketplace possible
+      commission: 5,     // Visible sur la marketplace, commission plus élevée que Pro/Business
       productLimit: 30,
       modules: ["bilanJournalier", "alertesStock"],
       features: {
+        banners: false,     // Bannières publicitaires : Pro et Business
         pos: true,
-        marketplace: false,
+        marketplace: true,  // ✅ Visible sur la marketplace (classement standard, après Pro/Business)
         productManagement: {
           maxProducts: 30,
           maxVariants: 3,
@@ -67,6 +68,7 @@ const SUBSCRIPTION_CONFIG = {
       productLimit: -1,
       modules: ["bilanJournalier", "alertesStock", "performanceProduits", "carnetCreances"],
       features: {
+        banners: true,
         pos: true,
         marketplace: true,
         productManagement: {
@@ -109,6 +111,7 @@ const SUBSCRIPTION_CONFIG = {
       productLimit: -1,
       modules: ["bilanJournalier", "alertesStock", "performanceProduits", "carnetCreances", "rapportPeriodique"],
       features: {
+        banners: true,
         pos: true,
         marketplace: true,
         productManagement: {
@@ -208,6 +211,11 @@ const SUBSCRIPTION_CONFIG = {
     return plan ? plan.features.marketplace === true : false;
   },
 
+  hasBannersAccess(planName) {
+    const plan = SUBSCRIPTION_CONFIG.PLANS[planName];
+    return plan ? plan.features.banners === true : false;
+  },
+
   getAgentQuota(planName) {
     const plan = SUBSCRIPTION_CONFIG.PLANS[planName];
     return plan ? plan.agentQuota : 0;
@@ -299,8 +307,13 @@ const SUBSCRIPTION_CONFIG = {
         list.push({ name: 'Visibilité prioritaire marketplace', included: true });
       } else if (mkt.marketplaceVisibility === 'premium') {
         list.push({ name: 'Visibilité premium + sponsoring boutique', included: true, highlight: true });
+      } else {
+        list.push({ name: 'Visibilité standard (après les boutiques Pro et Business)', included: true });
       }
     }
+
+    // ── Bannières publicitaires ───────────────────────────────────
+    list.push({ name: 'Bannières publicitaires sur la marketplace', included: f.banners === true });
 
     if (mkt.maxActiveCoupons === -1) {
       list.push({ name: 'Coupons promotionnels illimités', included: true });

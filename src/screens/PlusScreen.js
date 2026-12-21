@@ -86,7 +86,7 @@ export default function PlusScreen() {
 
   const planName             = subscription?.planName || 'Starter';
   const hasAgents            = planName === 'Pro' || planName === 'Business';
-  const hasMarketplaceAccess = SUBSCRIPTION_CONFIG.hasMarketplaceAccess(planName);
+  const hasBanners           = SUBSCRIPTION_CONFIG.hasBannersAccess(planName);
 
   // Module hors plan : on l'affiche avec le plan requis et on propose de changer de plan
   const showUpgrade = (label, plan) => {
@@ -118,7 +118,12 @@ export default function PlusScreen() {
 
   const gestionItems = [
     { label: 'Inventaire',         icon: 'cube-outline',         color: '#30A08B', disabled: false,                  onPress: () => navigation.navigate('Inventaire') },
-    { label: 'Bannières',          icon: 'images-outline',       color: '#B17236', disabled: !hasMarketplaceAccess,  onPress: () => hasMarketplaceAccess && navigation.navigate('Bannières') },
+    {
+      label: 'Bannières', icon: 'images-outline', color: '#B17236',
+      disabled: !hasBanners,
+      requiredPlan: hasBanners ? null : 'Pro',
+      onPress: () => (hasBanners ? navigation.navigate('Bannières') : showUpgrade('Bannières', 'Pro')),
+    },
     moduleItem('carnetCreances', 'Carnet de créances', 'book-outline', '#EF4444', 'CarnetCreances'),
     moduleItem('alertesStock', 'Alertes stock', 'alert-circle-outline', '#F59E0B', 'AlertesStock'),
     { label: 'Agents caissier',    icon: 'people-outline',       color: '#6366F1', disabled: !hasAgents,             onPress: () => hasAgents && navigation.navigate('Agents') },
