@@ -8,6 +8,24 @@ import { navigationRef } from '../navigation/RootNavigation';
 import apiClient from '../config/api';
 import { useNotificationStore } from '../stores/notificationStore';
 
+// Crée un canal Android sans jamais bloquer l'enregistrement du jeton push.
+// Dans Expo Go, le son personnalisé n'existe pas (il n'est intégré qu'au vrai build) :
+// Android refuse alors le canal, on le recrée avec le son système.
+async function createChannel(id, config) {
+  try {
+    await Notifications.setNotificationChannelAsync(id, config);
+  } catch (e) {
+    if (!config.sound) { console.warn(`[Push] canal ${id} :`, e?.message); return; }
+    const { sound, ...withoutSound } = config;
+    try {
+      await Notifications.setNotificationChannelAsync(id, withoutSound);
+    } catch (e2) {
+      console.warn(`[Push] canal ${id} :`, e2?.message);
+    }
+  }
+}
+
+
 // Dans Expo Go (SDK 53+) les push FCM distantes ne sont plus supportées.
 // appOwnership est déprécié en SDK 57 — utiliser executionEnvironment.
 const IS_EXPO_GO =
@@ -37,8 +55,8 @@ async function registerPushToken(sellerId) {
   }
 
   if (Platform.OS === 'android') {
-    // Canal principal — son custom "order_chime" (fichier order_chime.wav dans android/app/src/main/res/raw/)
-    await Notifications.setNotificationChannelAsync('orders', {
+    // Canal principal — son custom "order_chime" (assets/sounds/order_chime.wav, intégré au build).
+    await createChannel('orders', {
       name: 'Nouvelles commandes',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 300, 150, 300],
@@ -47,13 +65,12 @@ async function registerPushToken(sellerId) {
       enableVibrate: true,
       showBadge: true,
     });
-    // Canal fallback "default" pour les autres notifs
-    await Notifications.setNotificationChannelAsync('default', {
+    // Canal fallback "default" pour les autres notifs (son système)
+    await createChannel('default', {
       name: 'Ihambaobab Pro',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#30A08B',
-      sound: 'default',
     });
   }
 
