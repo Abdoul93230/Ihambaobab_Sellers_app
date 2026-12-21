@@ -15,6 +15,7 @@ import { useModules } from '../hooks/useModules';
 import { useTheme } from '../context/ThemeContext';
 import { useAuthStore } from '../stores/authStore';
 import OnboardingChecklistScreen from './OnboardingChecklistScreen';
+import ProSavingsCard from '../components/ProSavingsCard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTutorial } from '../hooks/useTutorial';
 import { useTourTabContext } from '../context/TourTabContext';
@@ -1428,6 +1429,7 @@ function DashboardMain() {
             }
           >
             <DashboardHeader {...headerProps} />
+            <ProSavingsCard colors={colors} />
             <BadgeTeaser colors={colors} />
             <View style={styles.offlineCustomWrap}>
               <View style={[styles.offlineCustomCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -1472,6 +1474,7 @@ function DashboardMain() {
                   contentContainerStyle={styles.viewScroll}
                 >
                   <DashboardHeader {...headerProps} />
+                  <ProSavingsCard colors={colors} />
                   <BadgeTeaser colors={colors} />
                   <ViewPOS
                     bilanData={bilanData}
@@ -1503,6 +1506,7 @@ function DashboardMain() {
                   contentContainerStyle={styles.viewScroll}
                 >
                   <DashboardHeader {...headerPropsBase} />
+                  <ProSavingsCard colors={colors} />
                   <BadgeTeaser colors={colors} />
                   <ViewMarketplace
                     bilanData={bilanData}
