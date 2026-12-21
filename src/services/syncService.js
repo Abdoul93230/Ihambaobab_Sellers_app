@@ -40,6 +40,12 @@ async function markFetched(entity) {
 }
 
 // ─── Fetchers — écrivent dans SQLite ET dans le syncStore (mémoire) ───────────
+// Module connu comme non accessible (hors plan ou coupé par l'admin) : inutile d'appeler sa route
+function moduleOff(key) {
+  const m = useSyncStore.getState().modules;
+  return Boolean(m && m[key] === false);
+}
+
 const fetchers = {
   produits: async () => {
     try {
@@ -164,6 +170,7 @@ const fetchers = {
   },
 
   bilan: async () => {
+    if (moduleOff('bilanJournalier')) return;
     const res = await apiClient.get('/api/modules/bilan/today');
     const data = res.data?.data || res.data;
 
@@ -174,6 +181,7 @@ const fetchers = {
   },
 
   creances: async () => {
+    if (moduleOff('carnetCreances')) return;
     const res = await apiClient.get('/api/modules/creances?limit=50');
     const d = res.data;
     const items = d?.data?.credits || d?.data || d?.creances || [];
@@ -189,9 +197,11 @@ const fetchers = {
 
   modules: async () => {
     const res = await apiClient.get('/api/modules/acces');
-    const modules = res.data?.data?.modules || null;
+    const data = res.data?.data || {};
     // Réponse vide : on garde la liste connue et on réessaiera au prochain passage
-    if (!modules) return;
+    if (!data.modules) return;
+    // __locked : { module: planRequis } pour les modules hors plan (affichés avec un cadenas)
+    const modules = { ...data.modules, __locked: data.locked || {} };
     useSyncStore.getState().setStoreData('modules', modules);
     // Persisté dans SQLite pour survie offline — rechargé dans loadFromDB
     await setMeta('cached_modules', JSON.stringify(modules));
@@ -218,6 +228,7 @@ const fetchers = {
   },
 
   alertesStock: async () => {
+    if (moduleOff('alertesStock')) return;
     const res = await apiClient.get('/api/modules/stock/alerts');
     const data = res.data?.data ?? null;
     if (data !== null) await setMeta('alerts_cache', data);
@@ -226,6 +237,7 @@ const fetchers = {
   performanceProduits: async () => {
     const sellerId = getSellerId();
     if (!sellerId) return;
+    if (moduleOff('performanceProduits')) return;
     const res = await apiClient.get('/api/modules/performance/products/all-periods');
     const byPeriod = res.data?.data ?? {};
     for (const [key, d] of Object.entries(byPeriod)) {

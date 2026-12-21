@@ -23,6 +23,7 @@ const SUBSCRIPTION_CONFIG = {
       },
       commission: null,  // N/A — pas d'accès marketplace, aucune vente marketplace possible
       productLimit: 30,
+      modules: ["bilanJournalier", "alertesStock"],
       features: {
         pos: true,
         marketplace: false,
@@ -64,6 +65,7 @@ const SUBSCRIPTION_CONFIG = {
       },
       commission: 2.5,
       productLimit: -1,
+      modules: ["bilanJournalier", "alertesStock", "performanceProduits", "carnetCreances"],
       features: {
         pos: true,
         marketplace: true,
@@ -105,6 +107,7 @@ const SUBSCRIPTION_CONFIG = {
       },
       commission: 2.0,
       productLimit: -1,
+      modules: ["bilanJournalier", "alertesStock", "performanceProduits", "carnetCreances", "rapportPeriodique"],
       features: {
         pos: true,
         marketplace: true,
@@ -259,6 +262,19 @@ const SUBSCRIPTION_CONFIG = {
     } else {
       list.push({ name: 'Paiement manuel uniquement', included: true });
     }
+
+    // ── Outils de gestion (modules inclus dans le plan) ───────────
+    const MODULE_NAMES = {
+      bilanJournalier: 'Bilan des ventes (jour, semaine, mois)',
+      alertesStock: 'Alertes de stock bas',
+      performanceProduits: 'Performance produits (top ventes, produits dormants)',
+      carnetCreances: 'Carnet de créances + rappels SMS',
+      rapportPeriodique: 'Rapport mensuel exportable',
+    };
+    const planMods = plan.modules || [];
+    Object.entries(MODULE_NAMES).forEach(([key, name]) => {
+      list.push({ name, included: planMods.includes(key) });
+    });
 
     // Caisse POS — disponible sur tous les plans
     list.push({ name: 'Caisse POS — 0% commission ventes physiques', included: true, highlight: planName === 'Starter' });

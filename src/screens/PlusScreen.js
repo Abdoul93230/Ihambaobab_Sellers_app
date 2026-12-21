@@ -21,7 +21,7 @@ function MenuSection({ title, items, colors }) {
             key={item.label}
             style={[styles.menuRow, i < items.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
             onPress={item.onPress}
-            disabled={item.disabled}
+            disabled={item.disabled && !item.requiredPlan}
             activeOpacity={0.7}
           >
             <View style={[styles.menuIcon, { backgroundColor: `${item.color}15` }]}>
@@ -35,8 +35,13 @@ function MenuSection({ title, items, colors }) {
                 <Text style={styles.badgeText}>{item.badge}</Text>
               </View>
             )}
+            {item.requiredPlan && (
+              <View style={styles.planChip}>
+                <Text style={styles.planChipText}>{item.requiredPlan}</Text>
+              </View>
+            )}
             {item.disabled
-              ? <Ionicons name="lock-closed-outline" size={14} color={colors.textDisabled} />
+              ? <Ionicons name="lock-closed-outline" size={14} color={item.requiredPlan ? '#B2905F' : colors.textDisabled} />
               : <Ionicons name="chevron-forward-outline" size={16} color={colors.border} />
             }
           </TouchableOpacity>
@@ -48,7 +53,7 @@ function MenuSection({ title, items, colors }) {
 
 export default function PlusScreen() {
   const { seller, logout, subscription } = useAuthStore();
-  const { has } = useModules();
+  const { has, requiredPlan } = useModules();
   const { pendingCount, lastSyncLabel, triggerSync, isSyncing } = useSync();
   const { colors, isDark, setTheme, mode } = useTheme();
   const [photoVisible, setPhotoVisible] = useState(false);
@@ -82,19 +87,40 @@ export default function PlusScreen() {
   const planName             = subscription?.planName || 'Starter';
   const hasAgents            = planName === 'Pro' || planName === 'Business';
   const hasMarketplaceAccess = SUBSCRIPTION_CONFIG.hasMarketplaceAccess(planName);
-  const hasPerfProd          = has('performanceProduits') && (planName === 'Pro' || planName === 'Business');
+
+  // Module hors plan : on l'affiche avec le plan requis et on propose de changer de plan
+  const showUpgrade = (label, plan) => {
+    Alert.alert(
+      `${label}`,
+      `Ce module est disponible avec le plan ${plan}. Passez au plan ${plan} pour en profiter.`,
+      [
+        { text: 'Plus tard', style: 'cancel' },
+        { text: 'Voir les plans', onPress: () => navigation.navigate('Abonnement') },
+      ],
+    );
+  };
+  const moduleItem = (key, label, icon, color, screen) => {
+    const plan = requiredPlan(key);
+    const ok = has(key);
+    return {
+      label, icon, color,
+      disabled: !ok,
+      requiredPlan: plan,
+      onPress: () => (ok ? navigation.navigate(screen) : plan ? showUpgrade(label, plan) : null),
+    };
+  };
 
   const analyticsItems = [
     // { label: 'Mes Commandes',         icon: 'cart-outline',         color: '#10B981', disabled: false,                      onPress: () => navigation.navigate('Commandes') },
-    { label: 'Bilan des ventes',      icon: 'bar-chart-outline',    color: '#30A08B', disabled: !has('bilanJournalier'),    onPress: () => navigation.navigate('BilanVentes') },
-    { label: 'Performance produits',  icon: 'trending-up-outline',  color: '#6366F1', disabled: !hasPerfProd,               onPress: () => hasPerfProd && navigation.navigate('PerformanceProduits') },
+    moduleItem('bilanJournalier', 'Bilan des ventes', 'bar-chart-outline', '#30A08B', 'BilanVentes'),
+    moduleItem('performanceProduits', 'Performance produits', 'trending-up-outline', '#6366F1', 'PerformanceProduits'),
   ];
 
   const gestionItems = [
     { label: 'Inventaire',         icon: 'cube-outline',         color: '#30A08B', disabled: false,                  onPress: () => navigation.navigate('Inventaire') },
     { label: 'Bannières',          icon: 'images-outline',       color: '#B17236', disabled: !hasMarketplaceAccess,  onPress: () => hasMarketplaceAccess && navigation.navigate('Bannières') },
-    { label: 'Carnet de créances', icon: 'book-outline',         color: '#EF4444', disabled: !has('carnetCreances'), onPress: () => navigation.navigate('CarnetCreances') },
-    { label: 'Alertes stock',      icon: 'alert-circle-outline', color: '#F59E0B', disabled: !has('alertesStock'),   onPress: () => has('alertesStock') && navigation.navigate('AlertesStock') },
+    moduleItem('carnetCreances', 'Carnet de créances', 'book-outline', '#EF4444', 'CarnetCreances'),
+    moduleItem('alertesStock', 'Alertes stock', 'alert-circle-outline', '#F59E0B', 'AlertesStock'),
     { label: 'Agents caissier',    icon: 'people-outline',       color: '#6366F1', disabled: !hasAgents,             onPress: () => hasAgents && navigation.navigate('Agents') },
     { label: 'Performance agents', icon: 'stats-chart-outline',  color: '#30A08B', disabled: !hasAgents,             onPress: () => hasAgents && navigation.navigate('AgentsPerformance') },
   ];
@@ -229,6 +255,8 @@ export default function PlusScreen() {
 }
 
 const styles = StyleSheet.create({
+  planChip: { backgroundColor: '#B2905F22', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2, marginRight: 6 },
+  planChipText: { color: '#B17236', fontSize: 11, fontWeight: '700' },
   screen: { flex: 1 },
   content: { padding: 16, paddingBottom: 40, gap: 16 },
 
