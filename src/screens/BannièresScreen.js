@@ -464,11 +464,7 @@ export default function BannièresScreen() {
 
   // ── Image picker ─────────────────────────────────────────────────────────
   const pickImage = useCallback(async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      notify('Permission galerie refusée', 'error');
-      return;
-    }
+    // Sélecteur de photos du système : aucune autorisation galerie nécessaire
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,

@@ -941,8 +941,7 @@ function PendingRequestCard({
   const pd = request.paymentDetails;
 
   const pickReceipt = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Toast.show({ type: 'error', text1: 'Permission refusée' }); return; }
+    // Sélecteur de photos du système : aucune autorisation galerie nécessaire
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7,
     });

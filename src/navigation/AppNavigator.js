@@ -225,11 +225,7 @@ function AgentHeader({ pageTitle }) {
 
   const handlePickPhoto = async () => {
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission requise', 'Autorisez l\'accès à la galerie pour changer votre photo.');
-        return;
-      }
+      // Sélecteur de photos du système : aucune autorisation galerie nécessaire
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,

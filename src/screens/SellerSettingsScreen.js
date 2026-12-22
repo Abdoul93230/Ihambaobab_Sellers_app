@@ -589,8 +589,7 @@ export default function SellerSettingsScreen() {
 
   // ── Pickers image ─────────────────────────────────────────────────────────
   const pickLogo = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Toast.show({ type: 'error', text1: 'Permission refusée' }); return; }
+    // Sélecteur de photos du système : aucune autorisation galerie nécessaire
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.8, allowsEditing: true, aspect: [1, 1],
@@ -603,8 +602,7 @@ export default function SellerSettingsScreen() {
 
   const pickIdentity = async () => {
     if (isvalid) return;
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Toast.show({ type: 'error', text1: 'Permission refusée' }); return; }
+    // Sélecteur de photos du système : aucune autorisation galerie nécessaire
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85,
     });

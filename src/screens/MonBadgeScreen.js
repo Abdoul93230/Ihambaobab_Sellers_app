@@ -76,17 +76,22 @@ export default function MonBadgeScreen() {
 
   const saveImage = async () => {
     setBusy('save');
+    let uri = null;
     try {
+      uri = await downloadLocal();
+      // Enregistrer une image dans la galerie ne demande pas l'accès aux photos
+      // (Android 10+). Si le téléphone refuse, on ouvre le partage du système,
+      // qui propose « Enregistrer » ou l'envoi vers Google Photos.
       const MediaLibrary = require('expo-media-library/legacy');
-      const perm = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
-      if (!perm.granted) {
-        Toast.show({ type: 'info', text1: 'Autorisation refusée', text2: 'Autorisez l\'accès aux photos pour enregistrer le badge.' });
-        return;
+      try {
+        await MediaLibrary.saveToLibraryAsync(uri);
+        track(`save_${format}`);
+        Toast.show({ type: 'success', text1: 'Badge enregistré', text2: 'Retrouvez-le dans votre galerie.' });
+      } catch {
+        if (!(await Sharing.isAvailableAsync())) throw new Error('partage indisponible');
+        await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Enregistrer mon badge' });
+        track(`image_${format}`);
       }
-      const uri = await downloadLocal();
-      await MediaLibrary.saveToLibraryAsync(uri);
-      track(`save_${format}`);
-      Toast.show({ type: 'success', text1: 'Badge enregistré', text2: 'Retrouvez-le dans votre galerie.' });
     } catch {
       Toast.show({ type: 'error', text1: 'Enregistrement impossible', text2: 'Utilisez « Partager » puis « Enregistrer ».' });
     } finally {

@@ -97,8 +97,7 @@ export default function PhotoProfileModal({ visible, onClose }) {
   const initial = (seller?.storeName || seller?.name || 'V').charAt(0).toUpperCase();
 
   const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') { Alert.alert('Permission refusée', 'Accès à la galerie requis.'); return; }
+    // Sélecteur de photos du système : aucune autorisation galerie nécessaire
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true, aspect: [1, 1], quality: 0.85,
